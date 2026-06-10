@@ -1,0 +1,976 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>Find That State!</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #f5f5f0;
+      --surface: #ffffff;
+      --surface2: #f0eeea;
+      --border: #e0ddd6;
+      --text: #1a1a18;
+      --text2: #6b6b66;
+      --text3: #9b9b95;
+      --blue: #378ADD;
+      --blue-dark: #185FA5;
+      --blue-light: #E6F1FB;
+      --green: #639922;
+      --green-light: #EAF3DE;
+      --green-dark: #27500A;
+      --red: #E24B4A;
+      --red-light: #FCEBEB;
+      --amber: #BA7517;
+      --amber-light: #FAEEDA;
+      --radius: 10px;
+      --radius-lg: 14px;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+    }
+
+    #app {
+      width: 100%;
+      max-width: 680px;
+      min-height: 100vh;
+      background: var(--surface);
+      padding: 1.5rem 1rem 3rem;
+    }
+
+    h1 { font-size: 26px; font-weight: 600; }
+    h2 { font-size: 20px; font-weight: 600; margin-bottom: 1rem; }
+    h3 { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
+    p  { color: var(--text2); font-size: 14px; line-height: 1.6; }
+
+    input, select {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      font-size: 15px;
+      background: var(--surface);
+      color: var(--text);
+      margin-bottom: 10px;
+      outline: none;
+    }
+    input:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(55,138,221,0.15); }
+
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 500;
+      padding: 9px 16px;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    button:hover { background: var(--surface2); }
+    button:active { transform: scale(0.98); }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .btn-primary {
+      background: var(--blue);
+      color: #fff;
+      border-color: var(--blue-dark);
+      width: 100%;
+      padding: 12px;
+      font-size: 16px;
+      margin-top: 4px;
+    }
+    .btn-primary:hover { background: var(--blue-dark); }
+
+    .btn-danger {
+      background: var(--red-light);
+      color: var(--red);
+      border-color: #f7c1c1;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 1rem 1.25rem;
+      margin-bottom: 12px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .badge-blue   { background: var(--blue-light);  color: var(--blue-dark); }
+    .badge-green  { background: var(--green-light); color: var(--green-dark); }
+    .badge-amber  { background: var(--amber-light); color: var(--amber); }
+    .badge-red    { background: var(--red-light);   color: var(--red); }
+
+    .avatar {
+      width: 36px; height: 36px;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 13px; font-weight: 600;
+      flex-shrink: 0;
+    }
+
+    .player-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 9px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .player-row:last-child { border-bottom: none; }
+
+    .room-code {
+      font-size: 38px; font-weight: 700; letter-spacing: 8px;
+      text-align: center;
+      padding: 14px;
+      background: var(--surface2);
+      border-radius: var(--radius);
+      margin: 8px 0 16px;
+      color: var(--blue-dark);
+      user-select: all;
+    }
+
+    .state-prompt {
+      text-align: center;
+      padding: 1.25rem;
+      background: var(--surface2);
+      border-radius: var(--radius-lg);
+      margin-bottom: 12px;
+    }
+    .state-name { font-size: 30px; font-weight: 700; letter-spacing: 1px; }
+    .state-sub  { font-size: 13px; color: var(--text2); margin-top: 4px; }
+
+    .timer-wrap { margin-bottom: 10px; }
+    .timer-bar  { height: 5px; background: var(--border); border-radius: 3px; overflow: hidden; }
+    .timer-fill { height: 100%; background: var(--blue); transition: width 0.1s linear; }
+    .timer-secs { font-size: 12px; color: var(--text3); text-align: right; margin-top: 3px; }
+
+    .turn-banner {
+      display: flex; align-items: center; gap: 8px;
+      padding: 9px 12px;
+      border-radius: var(--radius);
+      background: var(--blue-light);
+      margin-bottom: 12px;
+    }
+    .turn-banner span { font-size: 14px; color: var(--blue-dark); font-weight: 600; }
+
+    #map-wrap {
+      border-radius: var(--radius);
+      background: var(--surface2);
+      padding: 6px;
+      margin-bottom: 12px;
+    }
+    svg#usmap { width: 100%; height: auto; display: block; }
+    svg#usmap path {
+      stroke: #fff;
+      stroke-width: 1.2;
+      cursor: pointer;
+      transition: fill 0.12s;
+      fill: #B4B2A9;
+    }
+    svg#usmap path.found   { fill: #639922; cursor: default; }
+    svg#usmap path.wrong   { fill: var(--red); }
+    svg#usmap path.target  { fill: #EF9F27; }
+    svg#usmap path.inactive { cursor: default; }
+    svg#usmap path:not(.found):not(.wrong):not(.inactive):hover { fill: var(--blue); }
+
+    .scoreboard {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .score-card {
+      background: var(--surface2);
+      border-radius: var(--radius);
+      padding: 10px 8px;
+      text-align: center;
+    }
+    .score-num   { font-size: 22px; font-weight: 700; }
+    .score-label { font-size: 11px; color: var(--text2); margin-top: 2px; }
+    .drink-count { font-size: 11px; color: var(--red); margin-top: 2px; }
+
+    .settings-row {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .settings-row label { font-size: 14px; color: var(--text2); }
+    .pill-group { display: flex; gap: 5px; }
+    .pill {
+      padding: 5px 12px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 500;
+      border: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .pill.active { background: var(--blue); color: #fff; border-color: var(--blue-dark); }
+
+    .overlay {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.4);
+      display: flex; align-items: center; justify-content: center;
+      z-index: 100;
+    }
+    .overlay-box {
+      background: var(--surface);
+      border-radius: var(--radius-lg);
+      padding: 2rem 1.75rem;
+      text-align: center;
+      max-width: 280px;
+      width: 90%;
+    }
+    .overlay-box h2 { font-size: 22px; margin-bottom: 8px; }
+    .overlay-box p  { font-size: 15px; }
+
+    .setup-notice {
+      background: var(--amber-light);
+      border: 1px solid #FAC775;
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      margin-bottom: 16px;
+      font-size: 13px;
+      color: var(--amber);
+      line-height: 1.6;
+    }
+    .setup-notice a { color: var(--amber); font-weight: 600; }
+
+    .progress-row {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 13px; color: var(--text2);
+      margin-bottom: 10px;
+    }
+
+    .end-rank { font-size: 36px; margin-bottom: 8px; }
+
+    @media (max-width: 480px) {
+      #app { padding: 1rem 0.75rem 3rem; }
+      .state-name { font-size: 24px; }
+      .room-code  { font-size: 30px; letter-spacing: 6px; }
+    }
+  </style>
+</head>
+<body>
+<div id="app"></div>
+<div id="overlay" style="display:none"></div>
+
+<script>
+/* ═══════════════════════════════════════════════
+   CONFIG — replace these with your Supabase project values
+   ═══════════════════════════════════════════════ */
+const SUPABASE_URL  = 'https://ztfdjitorqkmrikmohbf.supabase.co';
+const SUPABASE_ANON = 'sb_publishable_868h9Qm0pd8ruMw7d8ylFQ_5PHXuZeq';
+
+/* ═══════════════════════════════════════════════
+   STATES DATA
+   ═══════════════════════════════════════════════ */
+const STATES = [
+  {name:'Alabama',abbr:'AL'},{name:'Alaska',abbr:'AK'},{name:'Arizona',abbr:'AZ'},
+  {name:'Arkansas',abbr:'AR'},{name:'California',abbr:'CA'},{name:'Colorado',abbr:'CO'},
+  {name:'Connecticut',abbr:'CT'},{name:'Delaware',abbr:'DE'},{name:'Florida',abbr:'FL'},
+  {name:'Georgia',abbr:'GA'},{name:'Hawaii',abbr:'HI'},{name:'Idaho',abbr:'ID'},
+  {name:'Illinois',abbr:'IL'},{name:'Indiana',abbr:'IN'},{name:'Iowa',abbr:'IA'},
+  {name:'Kansas',abbr:'KS'},{name:'Kentucky',abbr:'KY'},{name:'Louisiana',abbr:'LA'},
+  {name:'Maine',abbr:'ME'},{name:'Maryland',abbr:'MD'},{name:'Massachusetts',abbr:'MA'},
+  {name:'Michigan',abbr:'MI'},{name:'Minnesota',abbr:'MN'},{name:'Mississippi',abbr:'MS'},
+  {name:'Missouri',abbr:'MO'},{name:'Montana',abbr:'MT'},{name:'Nebraska',abbr:'NE'},
+  {name:'Nevada',abbr:'NV'},{name:'New Hampshire',abbr:'NH'},{name:'New Jersey',abbr:'NJ'},
+  {name:'New Mexico',abbr:'NM'},{name:'New York',abbr:'NY'},{name:'North Carolina',abbr:'NC'},
+  {name:'North Dakota',abbr:'ND'},{name:'Ohio',abbr:'OH'},{name:'Oklahoma',abbr:'OK'},
+  {name:'Oregon',abbr:'OR'},{name:'Pennsylvania',abbr:'PA'},{name:'Rhode Island',abbr:'RI'},
+  {name:'South Carolina',abbr:'SC'},{name:'South Dakota',abbr:'SD'},{name:'Tennessee',abbr:'TN'},
+  {name:'Texas',abbr:'TX'},{name:'Utah',abbr:'UT'},{name:'Vermont',abbr:'VT'},
+  {name:'Virginia',abbr:'VA'},{name:'Washington',abbr:'WA'},{name:'West Virginia',abbr:'WV'},
+  {name:'Wisconsin',abbr:'WI'},{name:'Wyoming',abbr:'WY'}
+];
+
+const AVATAR_COLORS = [
+  {bg:'#B5D4F4',fg:'#0C447C'},{bg:'#C0DD97',fg:'#27500A'},
+  {bg:'#F5C4B3',fg:'#712B13'},{bg:'#CECBF6',fg:'#3C3489'},
+  {bg:'#FAC775',fg:'#633806'},{bg:'#9FE1CB',fg:'#085041'},
+  {bg:'#F4C0D1',fg:'#72243E'},{bg:'#D3D1C7',fg:'#444441'}
+];
+
+/* ═══════════════════════════════════════════════
+   SVG MAP PATHS  (simplified US, viewBox 60 70 640 380)
+   ═══════════════════════════════════════════════ */
+const STATE_PATHS = {
+  WA:'M 102,76 L 170,70 L 172,82 L 158,88 L 160,118 L 100,122 Z',
+  OR:'M 100,122 L 160,118 L 162,168 L 154,172 L 98,162 Z',
+  CA:'M 96,162 L 154,172 L 162,200 L 152,255 L 140,268 L 98,248 L 88,210 Z',
+  ID:'M 160,88 L 198,78 L 208,102 L 205,168 L 178,178 L 162,168 L 160,118 Z',
+  NV:'M 118,168 L 164,172 L 172,200 L 172,238 L 152,255 L 140,268 L 116,215 Z',
+  AZ:'M 152,242 L 208,238 L 210,305 L 158,305 L 152,268 Z',
+  MT:'M 195,78 L 315,72 L 318,88 L 315,152 L 195,155 L 198,102 Z',
+  WY:'M 218,155 L 312,150 L 314,212 L 218,215 Z',
+  CO:'M 218,215 L 292,212 L 294,258 L 218,258 Z',
+  NM:'M 214,258 L 292,255 L 292,312 L 214,312 Z',
+  TX:'M 255,295 L 295,295 L 295,312 L 422,308 L 424,385 L 292,388 L 255,355 Z',
+  OK:'M 292,262 L 422,258 L 424,302 L 295,305 Z',
+  KS:'M 328,228 L 422,225 L 422,262 L 328,265 Z',
+  NE:'M 324,195 L 422,190 L 422,228 L 324,230 Z',
+  SD:'M 315,152 L 415,145 L 416,182 L 314,185 Z',
+  ND:'M 315,115 L 415,108 L 415,148 L 314,152 Z',
+  MN:'M 412,105 L 464,98 L 465,175 L 412,178 L 412,148 Z',
+  IA:'M 432,178 L 492,172 L 493,212 L 430,215 Z',
+  MO:'M 432,215 L 495,212 L 498,270 L 430,272 Z',
+  AR:'M 452,270 L 512,268 L 514,308 L 450,310 Z',
+  LA:'M 452,308 L 502,305 L 505,338 L 488,348 L 452,332 Z',
+  MS:'M 488,268 L 512,268 L 514,328 L 488,330 Z',
+  AL:'M 515,278 L 538,278 L 540,325 L 525,328 L 515,310 Z',
+  FL:'M 530,328 L 572,325 L 582,362 L 562,388 L 535,378 L 528,352 Z',
+  GA:'M 538,278 L 572,275 L 574,322 L 542,328 L 528,322 Z',
+  SC:'M 555,258 L 588,252 L 592,278 L 558,282 Z',
+  NC:'M 555,238 L 622,228 L 625,255 L 552,262 Z',
+  TN:'M 490,268 L 564,258 L 566,280 L 488,288 Z',
+  KY:'M 515,245 L 582,238 L 585,268 L 514,272 Z',
+  VA:'M 555,220 L 614,212 L 616,240 L 552,248 Z',
+  WV:'M 558,198 L 590,194 L 594,238 L 556,242 Z',
+  OH:'M 538,188 L 572,185 L 574,242 L 536,245 Z',
+  IN:'M 515,190 L 538,188 L 540,248 L 514,250 Z',
+  IL:'M 488,192 L 515,190 L 514,255 L 488,258 Z',
+  MI:'M 515,128 L 552,115 L 558,165 L 535,172 L 514,158 Z',
+  WI:'M 460,128 L 508,122 L 510,182 L 458,185 Z',
+  MN2:'',
+  PA:'M 565,165 L 612,158 L 615,195 L 563,200 Z',
+  NY:'M 564,128 L 618,115 L 620,158 L 565,165 Z',
+  VT:'M 614,108 L 628,105 L 630,142 L 612,145 Z',
+  NH:'M 626,105 L 640,102 L 642,142 L 625,145 Z',
+  ME:'M 636,85 L 662,80 L 668,122 L 636,128 Z',
+  MA:'M 612,138 L 656,132 L 658,150 L 611,154 Z',
+  RI:'M 630,145 L 642,143 L 644,158 L 629,160 Z',
+  CT:'M 612,154 L 628,152 L 630,165 L 611,167 Z',
+  NJ:'M 608,162 L 622,158 L 625,185 L 606,188 Z',
+  DE:'M 608,185 L 620,183 L 622,200 L 607,202 Z',
+  MD:'M 585,192 L 622,185 L 624,205 L 584,208 Z',
+  DC:'M 592,205 L 598,203 L 600,210 L 592,211 Z',
+  AK:'M 88,375 L 152,358 L 162,398 L 122,415 L 85,400 Z',
+  HI:'M 185,418 L 222,412 L 226,435 L 188,438 Z'
+};
+
+/* ═══════════════════════════════════════════════
+   APP STATE
+   ═══════════════════════════════════════════════ */
+let sb = null;
+let channel = null;
+
+const G = {
+  screen: 'config',   // config | join | lobby | game | end
+  myId: Math.random().toString(36).slice(2,10),
+  myName: '',
+  colorIdx: Math.floor(Math.random() * 8),
+  roomCode: '',
+  isHost: false,
+  players: [],
+  queue: [],
+  found: [],
+  currentIdx: 0,
+  currentPlayer: null,
+  started: false,
+  finished: false,
+  round: 1,
+  maxRounds: 3,
+  timerDuration: 15,
+  timerStart: null,
+  tickHandle: null,
+  flashTimeout: null,
+};
+
+/* ═══════════════════════════════════════════════
+   SUPABASE INIT
+   ═══════════════════════════════════════════════ */
+function initSupabase() {
+  if (SUPABASE_URL.includes('YOUR_PROJECT')) return false;
+  try {
+    sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+    return true;
+  } catch(e) { return false; }
+}
+
+/* ═══════════════════════════════════════════════
+   REALTIME CHANNEL
+   ═══════════════════════════════════════════════ */
+function joinChannel(roomCode) {
+  if (channel) { sb.removeChannel(channel); }
+  channel = sb.channel('room:' + roomCode, {
+    config: { broadcast: { self: false } }
+  });
+  channel
+    .on('broadcast', { event: 'state' }, ({ payload }) => {
+      applyRemoteState(payload);
+    })
+    .subscribe();
+}
+
+async function broadcast(partial) {
+  if (!channel) return;
+  const state = buildBroadcastState(partial);
+  await channel.send({ type: 'broadcast', event: 'state', payload: state });
+}
+
+function buildBroadcastState(partial = {}) {
+  return {
+    players:       G.players,
+    queue:         G.queue,
+    found:         G.found,
+    currentIdx:    G.currentIdx,
+    currentPlayer: G.currentPlayer,
+    started:       G.started,
+    finished:      G.finished,
+    round:         G.round,
+    maxRounds:     G.maxRounds,
+    timerDuration: G.timerDuration,
+    timerStart:    G.timerStart,
+    ...partial
+  };
+}
+
+function applyRemoteState(s) {
+  const wasStarted  = G.started;
+  const wasFinished = G.finished;
+  const prevIdx     = G.currentIdx;
+  const prevPlayer  = G.currentPlayer;
+
+  G.players       = s.players       ?? G.players;
+  G.queue         = s.queue         ?? G.queue;
+  G.found         = s.found         ?? G.found;
+  G.currentIdx    = s.currentIdx    ?? G.currentIdx;
+  G.currentPlayer = s.currentPlayer ?? G.currentPlayer;
+  G.started       = s.started       ?? G.started;
+  G.finished      = s.finished      ?? G.finished;
+  G.round         = s.round         ?? G.round;
+  G.maxRounds     = s.maxRounds     ?? G.maxRounds;
+  G.timerDuration = s.timerDuration ?? G.timerDuration;
+  G.timerStart    = s.timerStart    ?? G.timerStart;
+
+  if (!wasStarted && G.started) {
+    G.screen = 'game';
+    render();
+    startTurnTimer();
+    return;
+  }
+  if (!wasFinished && G.finished) {
+    clearTick();
+    G.screen = 'end';
+    render();
+    return;
+  }
+  if (G.screen === 'game') {
+    const turnChanged = prevIdx !== G.currentIdx || prevPlayer !== G.currentPlayer;
+    render();
+    if (turnChanged) startTurnTimer();
+  }
+  if (G.screen === 'lobby') render();
+}
+
+/* ═══════════════════════════════════════════════
+   HELPERS
+   ═══════════════════════════════════════════════ */
+function rand4() {
+  return Math.random().toString(36).slice(2,6).toUpperCase();
+}
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function avatarStyle(idx) {
+  const c = AVATAR_COLORS[idx % AVATAR_COLORS.length];
+  return `background:${c.bg};color:${c.fg}`;
+}
+
+function initials(name) {
+  return name.slice(0,2).toUpperCase();
+}
+
+function getPlayer(id) {
+  return G.players.find(p => p.id === id);
+}
+
+/* ═══════════════════════════════════════════════
+   TIMER
+   ═══════════════════════════════════════════════ */
+function startTurnTimer() {
+  clearTick();
+  G.timerStart = Date.now();
+  G.tickHandle = setInterval(() => {
+    const elapsed = (Date.now() - G.timerStart) / 1000;
+    const pct     = Math.min(100, (elapsed / G.timerDuration) * 100);
+    const fill    = document.getElementById('timer-fill');
+    const secs    = document.getElementById('timer-secs');
+    if (fill) fill.style.width = pct + '%';
+    if (secs) secs.textContent = Math.max(0, Math.ceil(G.timerDuration - elapsed)) + 's';
+    if (elapsed >= G.timerDuration) {
+      clearTick();
+      if (G.currentPlayer === G.myId) onTimeout();
+    }
+  }, 100);
+}
+
+function clearTick() {
+  if (G.tickHandle) { clearInterval(G.tickHandle); G.tickHandle = null; }
+}
+
+/* ═══════════════════════════════════════════════
+   GAME LOGIC
+   ═══════════════════════════════════════════════ */
+async function advanceTurn(updatedPlayers) {
+  clearTick();
+  const players = updatedPlayers || G.players;
+  let nextIdx = G.currentIdx + 1;
+  let nextRound = G.round;
+  let nextQueue = G.queue;
+
+  if (nextIdx >= nextQueue.length || G.found.length >= 50) {
+    if (G.round < G.maxRounds && G.found.length < 50) {
+      nextRound = G.round + 1;
+      nextQueue = shuffle(STATES.filter(s => !G.found.includes(s.abbr)));
+      nextIdx = 0;
+    } else {
+      const finalState = buildBroadcastState({ players, finished: true });
+      Object.assign(G, finalState);
+      await broadcast(finalState);
+      clearTick();
+      G.screen = 'end';
+      render();
+      return;
+    }
+  }
+
+  const ci = players.findIndex(p => p.id === G.currentPlayer);
+  const ni = (ci + 1) % players.length;
+  const nextPlayer = players[ni].id;
+
+  const next = {
+    players, queue: nextQueue,
+    currentIdx: nextIdx, currentPlayer: nextPlayer,
+    round: nextRound, timerStart: Date.now()
+  };
+  Object.assign(G, next);
+  await broadcast(next);
+  render();
+  startTurnTimer();
+}
+
+async function onTimeout() {
+  const players = G.players.map(p =>
+    p.id === G.myId ? { ...p, drinks: (p.drinks || 0) + 1 } : p
+  );
+  G.players = players;
+  showOverlay('Time\'s up!', 'Take a drink, ' + G.myName + '! &#127866;', '#E24B4A', 2000);
+  await advanceTurn(players);
+}
+
+/* ═══════════════════════════════════════════════
+   MAP CLICK
+   ═══════════════════════════════════════════════ */
+async function onStateClick(e) {
+  if (G.currentPlayer !== G.myId) return;
+  const abbr   = e.currentTarget.dataset.abbr;
+  const target = G.queue[G.currentIdx]?.abbr;
+  clearTick();
+
+  if (abbr === target) {
+    const players = G.players.map(p =>
+      p.id === G.myId ? { ...p, score: (p.score || 0) + 1 } : p
+    );
+    G.players = players;
+    const found = [...G.found, abbr];
+    G.found = found;
+    showOverlay('Correct!', G.queue[G.currentIdx].name + ' &#10003; +1 point!', '#3B6D11', 1600);
+    await advanceTurn(players);
+  } else {
+    const players = G.players.map(p =>
+      p.id === G.myId ? { ...p, drinks: (p.drinks || 0) + 1 } : p
+    );
+    G.players = players;
+    const stateName = STATES.find(s => s.abbr === abbr)?.name || abbr;
+    showOverlay('Wrong!', 'That\'s ' + stateName + '. Take a drink! &#127866;', '#E24B4A', 2200);
+    setTimeout(() => advanceTurn(players), 2200);
+  }
+}
+
+/* ═══════════════════════════════════════════════
+   OVERLAY
+   ═══════════════════════════════════════════════ */
+function showOverlay(title, msg, color, dur) {
+  const el = document.getElementById('overlay');
+  el.style.display = 'flex';
+  el.innerHTML = `
+    <div class="overlay-box">
+      <h2 style="color:${color}">${title}</h2>
+      <p style="margin-top:6px">${msg}</p>
+    </div>`;
+  if (G.flashTimeout) clearTimeout(G.flashTimeout);
+  G.flashTimeout = setTimeout(() => { el.style.display = 'none'; }, dur);
+}
+
+/* ═══════════════════════════════════════════════
+   RENDER SCREENS
+   ═══════════════════════════════════════════════ */
+function render() {
+  const app = document.getElementById('app');
+  if      (G.screen === 'config') app.innerHTML = renderConfig();
+  else if (G.screen === 'join')   app.innerHTML = renderJoin();
+  else if (G.screen === 'lobby')  app.innerHTML = renderLobby();
+  else if (G.screen === 'game')   app.innerHTML = renderGame();
+  else if (G.screen === 'end')    app.innerHTML = renderEnd();
+  attachHandlers();
+  if (G.screen === 'game') drawMap();
+}
+
+/* ── Config (first-time Supabase setup) ── */
+function renderConfig() {
+  return `
+    <div style="padding-top:2rem">
+      <div style="text-align:center;margin-bottom:2rem">
+        <h1>Find That State!</h1>
+        <p style="margin-top:4px">Supabase setup required</p>
+      </div>
+      <div class="setup-notice">
+        <strong>One-time setup:</strong> Open <code>index.html</code> and replace
+        <code>SUPABASE_URL</code> and <code>SUPABASE_ANON</code> near the top of the
+        &lt;script&gt; block with your project values from
+        <a href="https://supabase.com/dashboard" target="_blank">supabase.com/dashboard</a>
+        &rarr; Project Settings &rarr; API.
+      </div>
+      <div class="card">
+        <h3>Or enter credentials here temporarily</h3>
+        <p style="margin-bottom:10px">These won't be saved — edit the file for permanent use.</p>
+        <input id="inp-url"  placeholder="https://xxxx.supabase.co" />
+        <input id="inp-key"  placeholder="anon key" />
+        <button class="btn-primary" id="btn-save-config">Connect &amp; Continue</button>
+      </div>
+    </div>`;
+}
+
+/* ── Join ── */
+function renderJoin() {
+  return `
+    <div style="padding-top:2rem">
+      <div style="text-align:center;margin-bottom:2rem">
+        <div style="font-size:48px;margin-bottom:8px">&#127758;</div>
+        <h1>Find That State!</h1>
+        <p style="margin-top:4px">A geography drinking game</p>
+      </div>
+      <div class="card">
+        <h3>Join or create a game</h3>
+        <input id="inp-name" placeholder="Your nickname" maxlength="16" autocomplete="off" />
+        <input id="inp-room" placeholder="Room code (blank = create new room)" maxlength="6" style="text-transform:uppercase;letter-spacing:3px" autocomplete="off" />
+        <button class="btn-primary" id="btn-join">Let's play</button>
+      </div>
+      <p style="text-align:center;font-size:12px;color:#9b9b95;margin-top:8px">
+        Works on any device — share the room code with friends
+      </p>
+    </div>`;
+}
+
+/* ── Lobby ── */
+function renderLobby() {
+  const playerRows = G.players.map((p, i) => `
+    <div class="player-row">
+      <div style="display:flex;align-items:center;gap:10px">
+        <div class="avatar" style="${avatarStyle(p.colorIdx)}">${initials(p.name)}</div>
+        <span style="font-size:14px;font-weight:600">${p.name}${p.id === G.myId ? ' <span style="font-weight:400;color:var(--text3)">(you)</span>' : ''}</span>
+      </div>
+      <span class="badge ${i === 0 ? 'badge-amber' : 'badge-blue'}">${i === 0 ? 'host' : 'ready'}</span>
+    </div>`).join('');
+
+  const roundPills  = [1,2,3,5].map(n =>
+    `<button class="pill ${G.maxRounds === n ? 'active' : ''}" data-rounds="${n}">${n}</button>`).join('');
+  const timerPills  = [10,15,20,30].map(s =>
+    `<button class="pill ${G.timerDuration === s ? 'active' : ''}" data-timer="${s}">${s}s</button>`).join('');
+
+  return `
+    <div style="padding-top:1rem">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+        <h2 style="margin:0">Lobby</h2>
+        <span class="badge badge-blue">Find That State!</span>
+      </div>
+      <div class="room-code">${G.roomCode}</div>
+      <p style="text-align:center;margin-bottom:16px">Share this code with your friends!</p>
+
+      <div class="card">
+        <h3>Players (${G.players.length})</h3>
+        ${playerRows || '<p>Waiting for players...</p>'}
+      </div>
+
+      ${G.isHost ? `
+      <div class="card">
+        <h3>Game settings</h3>
+        <div class="settings-row">
+          <label>Rounds</label>
+          <div class="pill-group">${roundPills}</div>
+        </div>
+        <div class="settings-row" style="margin-bottom:0">
+          <label>Timer per turn</label>
+          <div class="pill-group">${timerPills}</div>
+        </div>
+      </div>
+      <button class="btn-primary" id="btn-start" ${G.players.length < 1 ? 'disabled' : ''}>
+        Start Game
+      </button>` : `
+      <div style="text-align:center;padding:1rem;color:var(--text2);font-size:14px">
+        Waiting for the host to start...
+      </div>`}
+    </div>`;
+}
+
+/* ── Game ── */
+function renderGame() {
+  const cp      = getPlayer(G.currentPlayer);
+  const isMyTurn = G.currentPlayer === G.myId;
+  const stateObj = G.queue[G.currentIdx];
+  const pct      = G.timerStart
+    ? Math.min(100, ((Date.now() - G.timerStart) / (G.timerDuration * 1000)) * 100)
+    : 0;
+  const secsLeft = G.timerStart
+    ? Math.max(0, Math.ceil(G.timerDuration - (Date.now() - G.timerStart) / 1000))
+    : G.timerDuration;
+
+  const scores = G.players.map(p => `
+    <div class="score-card">
+      <div class="avatar" style="${avatarStyle(p.colorIdx)};margin:0 auto 6px;width:30px;height:30px;font-size:11px">
+        ${initials(p.name)}
+      </div>
+      <div class="score-num">${p.score || 0}</div>
+      <div class="score-label">${p.name}</div>
+      ${p.drinks ? `<div class="drink-count">${p.drinks} drink${p.drinks > 1 ? 's' : ''}</div>` : ''}
+    </div>`).join('');
+
+  return `
+    <div style="padding-top:0.75rem">
+      <div class="progress-row">
+        <span>Round ${G.round} of ${G.maxRounds}</span>
+        <span>${G.found.length} / 50 states found</span>
+      </div>
+
+      <div class="timer-wrap">
+        <div class="timer-bar"><div class="timer-fill" id="timer-fill" style="width:${pct}%"></div></div>
+        <div class="timer-secs" id="timer-secs">${secsLeft}s</div>
+      </div>
+
+      <div class="turn-banner">
+        <div class="avatar" style="${avatarStyle(cp?.colorIdx || 0)};width:28px;height:28px;font-size:11px">
+          ${cp ? initials(cp.name) : '?'}
+        </div>
+        <span>${isMyTurn ? 'Your turn — find it on the map!' : (cp?.name || '?') + '\'s turn'}</span>
+      </div>
+
+      <div class="state-prompt">
+        <div class="state-name">${stateObj?.name || '...'}</div>
+        <div class="state-sub">${isMyTurn ? 'Tap the correct state' : 'Watch along'}</div>
+      </div>
+
+      <div id="map-wrap"></div>
+
+      <div class="scoreboard">${scores}</div>
+    </div>`;
+}
+
+/* ── End ── */
+function renderEnd() {
+  const sorted = [...G.players].sort((a, b) => (b.score || 0) - (a.score || 0));
+  const medals = ['&#129351;','&#129352;','&#129353;'];
+  const rows   = sorted.map((p, i) => `
+    <div class="player-row">
+      <div style="display:flex;align-items:center;gap:10px">
+        <span style="font-size:20px;min-width:28px;text-align:center">${medals[i] || (i+1)}</span>
+        <div class="avatar" style="${avatarStyle(p.colorIdx)}">${initials(p.name)}</div>
+        <span style="font-size:14px;font-weight:600">${p.name}${p.id === G.myId ? ' (you)' : ''}</span>
+      </div>
+      <div style="text-align:right">
+        <div style="font-size:16px;font-weight:700">${p.score || 0} pts</div>
+        ${p.drinks
+          ? `<div class="drink-count">${p.drinks} drink${p.drinks > 1 ? 's' : ''}</div>`
+          : `<div style="font-size:11px;color:var(--green)">Sober hero</div>`}
+      </div>
+    </div>`).join('');
+
+  return `
+    <div style="padding-top:2rem;text-align:center">
+      <div class="end-rank">&#127942;</div>
+      <h1>${sorted[0]?.name} wins!</h1>
+      <p style="margin-top:4px;margin-bottom:1.5rem">
+        ${G.found.length} states found &middot; ${G.maxRounds} round${G.maxRounds > 1 ? 's' : ''}
+      </p>
+      <div class="card" style="text-align:left">${rows}</div>
+      <button class="btn-primary" id="btn-newgame">Play again</button>
+    </div>`;
+}
+
+/* ═══════════════════════════════════════════════
+   MAP DRAWING
+   ═══════════════════════════════════════════════ */
+function drawMap() {
+  const wrap = document.getElementById('map-wrap');
+  if (!wrap) return;
+  const isMyTurn = G.currentPlayer === G.myId;
+  const target   = G.queue[G.currentIdx]?.abbr;
+
+  const paths = Object.entries(STATE_PATHS)
+    .filter(([, d]) => d)
+    .map(([abbr, d]) => {
+      const found    = G.found.includes(abbr);
+      const classes  = [found ? 'found' : '', !isMyTurn || found ? 'inactive' : ''].filter(Boolean).join(' ');
+      return `<path data-abbr="${abbr}" d="${d}" class="${classes}" />`;
+    }).join('');
+
+  wrap.innerHTML = `<svg id="usmap" viewBox="60 70 660 385" xmlns="http://www.w3.org/2000/svg">${paths}</svg>`;
+
+  if (isMyTurn) {
+    wrap.querySelectorAll('path:not(.found)').forEach(el => {
+      el.addEventListener('click', onStateClick);
+    });
+  }
+}
+
+/* ═══════════════════════════════════════════════
+   EVENT HANDLERS
+   ═══════════════════════════════════════════════ */
+function attachHandlers() {
+  document.getElementById('btn-save-config')?.addEventListener('click', () => {
+    const url = document.getElementById('inp-url')?.value?.trim();
+    const key = document.getElementById('inp-key')?.value?.trim();
+    if (!url || !key) { alert('Enter both URL and anon key.'); return; }
+    try {
+      sb = supabase.createClient(url, key);
+      G.screen = 'join';
+      render();
+    } catch(e) { alert('Could not connect: ' + e.message); }
+  });
+
+  document.getElementById('btn-join')?.addEventListener('click', doJoin);
+  document.getElementById('inp-name')?.addEventListener('keydown', e => { if (e.key === 'Enter') doJoin(); });
+  document.getElementById('inp-room')?.addEventListener('input',   e => { e.target.value = e.target.value.toUpperCase(); });
+
+  document.getElementById('btn-start')?.addEventListener('click', doStart);
+
+  document.getElementById('btn-newgame')?.addEventListener('click', () => {
+    clearTick();
+    if (channel) { sb.removeChannel(channel); channel = null; }
+    Object.assign(G, {
+      screen:'join', roomCode:'', players:[], queue:[], found:[],
+      currentIdx:0, currentPlayer:null, started:false, finished:false, round:1
+    });
+    render();
+  });
+
+  document.querySelectorAll('[data-rounds]').forEach(b => b.addEventListener('click', async e => {
+    G.maxRounds = parseInt(e.currentTarget.dataset.rounds);
+    if (G.isHost) await broadcast({ maxRounds: G.maxRounds });
+    render();
+  }));
+
+  document.querySelectorAll('[data-timer]').forEach(b => b.addEventListener('click', async e => {
+    G.timerDuration = parseInt(e.currentTarget.dataset.timer);
+    if (G.isHost) await broadcast({ timerDuration: G.timerDuration });
+    render();
+  }));
+}
+
+async function doJoin() {
+  const name = document.getElementById('inp-name')?.value?.trim();
+  const room = document.getElementById('inp-room')?.value?.trim().toUpperCase();
+  if (!name) { alert('Enter a nickname!'); return; }
+
+  G.myName = name;
+
+  if (!room) {
+    G.roomCode   = rand4();
+    G.isHost     = true;
+    G.players    = [{ id:G.myId, name:G.myName, score:0, drinks:0, colorIdx:G.colorIdx }];
+    G.queue      = shuffle(STATES);
+    G.found      = [];
+    G.currentIdx = 0;
+    G.currentPlayer = G.myId;
+    G.started    = false;
+    G.finished   = false;
+  } else {
+    G.roomCode = room;
+    G.isHost   = false;
+  }
+
+  joinChannel(G.roomCode);
+
+  if (!G.isHost) {
+    await new Promise(r => setTimeout(r, 600));
+    await channel.send({
+      type: 'broadcast', event: 'state',
+      payload: { _join: { id:G.myId, name:G.myName, colorIdx:G.colorIdx } }
+    });
+
+    channel.on('broadcast', { event: 'state' }, ({ payload }) => {
+      if (payload._join) {
+        if (!G.players.find(p => p.id === payload._join.id)) {
+          G.players.push({ ...payload._join, score:0, drinks:0 });
+          if (G.isHost) broadcast({});
+          render();
+        }
+        return;
+      }
+      applyRemoteState(payload);
+    });
+  } else {
+    channel.on('broadcast', { event: 'state' }, ({ payload }) => {
+      if (payload._join) {
+        if (!G.players.find(p => p.id === payload._join.id)) {
+          G.players.push({ ...payload._join, score:0, drinks:0 });
+          broadcast({});
+          render();
+        }
+        return;
+      }
+      applyRemoteState(payload);
+    });
+  }
+
+  G.screen = 'lobby';
+  render();
+}
+
+async function doStart() {
+  if (G.players.length < 1) return;
+  G.started       = true;
+  G.queue         = shuffle(STATES);
+  G.currentIdx    = 0;
+  G.found         = [];
+  G.currentPlayer = G.players[0].id;
+  G.round         = 1;
+  G.players       = G.players.map(p => ({ ...p, score:0, drinks:0 }));
+  G.timerStart    = Date.now();
+  await broadcast({});
+  G.screen = 'game';
+  render();
+  startTurnTimer();
+}
+
+/* ═══════════════════════════════════════════════
+   BOOT
+   ═══════════════════════════════════════════════ */
+window.addEventListener('DOMContentLoaded', () => {
+  const ready = initSupabase();
+  G.screen = ready ? 'join' : 'config';
+  render();
+});
+</script>
+</body>
+</html>
